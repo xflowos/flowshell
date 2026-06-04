@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, ChevronRight, CornerDownLeft, Command } from "lucide-react";
+import { Search, CornerDownLeft, Command, Calculator } from "lucide-react";
 import { filterCommands, groupBySection, detectInlineCalc, type RaycastCommand } from "@/lib/commands";
 import { CommandRow } from "./CommandRow";
 import { DetailPane } from "./DetailPane";
