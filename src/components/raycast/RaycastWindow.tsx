@@ -80,7 +80,7 @@ export function RaycastWindow() {
       initial={{ opacity: 0, y: 12, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.35, ease: [0.22, 0.9, 0.32, 1] }}
-      className="raycast-window w-full max-w-[760px] rounded-2xl overflow-hidden"
+      className="raycast-window w-full max-w-[760px] rounded-2xl overflow-hidden relative"
       style={{ height: 500 }}
     >
       {/* Input header */}
