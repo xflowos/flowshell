@@ -6,46 +6,49 @@
 
 @layer base {
   :root {
-    --background: 230 15% 8%;
-    --foreground: 40 10% 90%;
+    /* Raycast-inspired palette */
+    --background: 0 0% 6%;
+    --foreground: 0 0% 96%;
 
-    --card: 230 12% 12%;
-    --card-foreground: 40 10% 90%;
+    --card: 0 0% 9%;
+    --card-foreground: 0 0% 96%;
 
-    --popover: 230 12% 10%;
-    --popover-foreground: 40 10% 90%;
+    --popover: 0 0% 8%;
+    --popover-foreground: 0 0% 96%;
 
-    --primary: 36 90% 55%;
-    --primary-foreground: 230 15% 8%;
+    --primary: 4 90% 58%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 230 10% 18%;
-    --secondary-foreground: 40 10% 75%;
+    --secondary: 0 0% 14%;
+    --secondary-foreground: 0 0% 88%;
 
-    --muted: 230 10% 15%;
-    --muted-foreground: 230 8% 50%;
+    --muted: 0 0% 12%;
+    --muted-foreground: 0 0% 55%;
 
-    --accent: 36 90% 55%;
-    --accent-foreground: 230 15% 8%;
+    --accent: 0 0% 16%;
+    --accent-foreground: 0 0% 96%;
 
-    --destructive: 0 70% 50%;
-    --destructive-foreground: 40 10% 90%;
+    --destructive: 4 90% 58%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 230 10% 20%;
-    --input: 230 10% 16%;
-    --ring: 36 90% 55%;
+    --border: 0 0% 16%;
+    --input: 0 0% 14%;
+    --ring: 4 90% 58%;
 
     --radius: 0.75rem;
 
-    /* Custom tokens */
-    --glass: 230 12% 12%;
-    --glass-border: 230 10% 22%;
-    --glow: 36 90% 55%;
-    --glow-muted: 36 60% 40%;
-    --surface: 230 12% 10%;
-    --surface-hover: 230 12% 14%;
+    /* Raycast surface tokens */
+    --window: 0 0% 7%;
+    --window-border: 0 0% 18%;
+    --row-hover: 0 0% 13%;
+    --row-selected: 0 0% 16%;
+    --kbd: 0 0% 18%;
+    --kbd-fg: 0 0% 70%;
+    --section-label: 0 0% 45%;
+    --divider: 0 0% 14%;
 
-    --font-mono: 'JetBrains Mono', monospace;
-    --font-sans: 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   }
 }
 
@@ -57,46 +60,35 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
     font-family: var(--font-sans);
+    font-feature-settings: 'cv02','cv03','cv04','cv11';
   }
 }
 
 @layer utilities {
-  .glass {
-    background: hsl(var(--glass) / 0.7);
-    backdrop-filter: blur(24px);
-    border: 1px solid hsl(var(--glass-border) / 0.5);
+  .raycast-window {
+    background: hsl(var(--window) / 0.92);
+    backdrop-filter: blur(40px) saturate(180%);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    border: 1px solid hsl(var(--window-border) / 0.8);
+    box-shadow:
+      0 0 0 0.5px hsl(0 0% 100% / 0.06) inset,
+      0 30px 80px -20px hsl(0 0% 0% / 0.7),
+      0 10px 30px -10px hsl(0 0% 0% / 0.5);
   }
 
-  .glass-strong {
-    background: hsl(var(--glass) / 0.85);
-    backdrop-filter: blur(40px);
-    border: 1px solid hsl(var(--glass-border) / 0.6);
+  .kbd {
+    @apply inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 text-[10.5px] font-medium rounded;
+    background: hsl(var(--kbd));
+    color: hsl(var(--kbd-fg));
+    box-shadow: 0 1px 0 hsl(0 0% 0% / 0.4), inset 0 -1px 0 hsl(0 0% 0% / 0.3);
   }
 
-  .glow-sm {
-    box-shadow: 0 0 20px -5px hsl(var(--glow) / 0.15);
+  .font-mono { font-family: var(--font-mono); }
+
+  .row-selected {
+    background: hsl(var(--row-selected));
   }
 
-  .glow-md {
-    box-shadow: 0 0 40px -10px hsl(var(--glow) / 0.2);
-  }
-
-  .glow-ring {
-    box-shadow: 0 0 0 1px hsl(var(--glow) / 0.3), 0 0 30px -5px hsl(var(--glow) / 0.15);
-  }
-
-  .font-mono {
-    font-family: var(--font-mono);
-  }
-
-  .text-gradient {
-    background: linear-gradient(135deg, hsl(var(--foreground)), hsl(var(--muted-foreground)));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
-
-  .text-glow {
-    color: hsl(var(--glow));
-    text-shadow: 0 0 20px hsl(var(--glow) / 0.3);
-  }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+  .scrollbar-none { scrollbar-width: none; }
 }

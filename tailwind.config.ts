@@ -51,18 +51,19 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        glass: {
-          DEFAULT: "hsl(var(--glass))",
-          border: "hsl(var(--glass-border))",
+        window: {
+          DEFAULT: "hsl(var(--window))",
+          border: "hsl(var(--window-border))",
         },
-        glow: {
-          DEFAULT: "hsl(var(--glow))",
-          muted: "hsl(var(--glow-muted))",
+        row: {
+          hover: "hsl(var(--row-hover))",
+          selected: "hsl(var(--row-selected))",
         },
-        surface: {
-          DEFAULT: "hsl(var(--surface))",
-          hover: "hsl(var(--surface-hover))",
+        kbd: {
+          DEFAULT: "hsl(var(--kbd))",
+          foreground: "hsl(var(--kbd-fg))",
         },
+        divider: "hsl(var(--divider))",
       },
       borderRadius: {
         lg: "var(--radius)",
