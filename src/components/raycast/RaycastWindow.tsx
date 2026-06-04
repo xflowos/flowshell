@@ -15,23 +15,21 @@ export function RaycastWindow() {
 
   const calcResult = useMemo(() => detectInlineCalc(query), [query]);
 
-  const results = useMemo(() => {
+  const results = useMemo<RaycastCommand[]>(() => {
     const base = filterCommands(query);
     if (calcResult !== null) {
-      return [
-        {
-          id: "inline-calc",
-          title: `${query.trim().replace(/^=\s*/, "")} = ${calcResult}`,
-          subtitle: "Calculator result · ⌘C to copy",
-          section: "Results",
-          kind: "command" as const,
-          icon: (await import("lucide-react")).Calculator,
-        } as unknown as RaycastCommand,
-        ...base,
-      ];
+      const inline: RaycastCommand = {
+        id: "inline-calc",
+        title: `${query.trim().replace(/^=\s*/, "")} = ${calcResult}`,
+        subtitle: "Calculator result · ⌘C to copy",
+        section: "Results",
+        kind: "command",
+        icon: Calculator,
+        detail: { type: "markdown", body: `**= ${calcResult}**\n\nExpression: \`${query.trim()}\`` },
+      };
+      return [inline, ...base];
     }
     return base;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, calcResult]);
 
   const flat = results;
