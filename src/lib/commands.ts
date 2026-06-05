@@ -156,6 +156,13 @@ const LEGACY_COMMANDS: RaycastCommand[] = [
 ];
 
 /**
+ * The canonical command list — spec-derived rows first, legacy rows after.
+ * Order shouldn't matter functionally (sections handle grouping), but
+ * keeping specs first makes the migration progress visible.
+ */
+export const ALL_COMMANDS: RaycastCommand[] = [...SPEC_COMMANDS, ...LEGACY_COMMANDS];
+
+/**
  * Subsequence fuzzy score.
  *
  * Awards points for:
