@@ -111,16 +111,66 @@ export const ALL_COMMANDS: RaycastCommand[] = [
   { id: "help", title: "Help", subtitle: "Show available commands", section: "System", kind: "command", icon: MessageSquare },
 ];
 
-/** very small fuzzy score — substring + prefix bonus + keyword hit */
+/**
+ * Subsequence fuzzy score.
+ *
+ * Awards points for:
+ *   - matching every query char in order somewhere in the haystack
+ *   - matches at the start of a word (camelCase / space / dash / underscore)
+ *   - consecutive matches (so "cal" in "Calculator" beats "cal" scattered)
+ *   - matches in the title vs subtitle/keywords
+ *   - exact prefix on the title
+ *
+ * Returns 0 when the query is not a subsequence of the haystack.
+ */
+function fuzzyScore(q: string, text: string, weight: number): number {
+  if (!q) return 0;
+  const hay = text.toLowerCase();
+  let qi = 0;
+  let score = 0;
+  let streak = 0;
+  let prevIdx = -1;
+  for (let i = 0; i < hay.length && qi < q.length; i++) {
+    if (hay[i] === q[qi]) {
+      // base point for the match
+      let pts = 1;
+      // word-boundary bonus
+      const prev = hay[i - 1];
+      if (i === 0 || prev === " " || prev === "-" || prev === "_" || prev === "." || prev === "/") {
+        pts += 2;
+      }
+      // consecutive match bonus (compounds: 1, 2, 3, ...)
+      if (i === prevIdx + 1) {
+        streak += 1;
+        pts += streak;
+      } else {
+        streak = 0;
+      }
+      score += pts;
+      prevIdx = i;
+      qi++;
+    }
+  }
+  if (qi < q.length) return 0; // not all chars matched
+  // exact prefix bonus
+  if (hay.startsWith(q)) score += 5;
+  // shorter haystacks rank slightly higher (tiebreaker)
+  score += Math.max(0, 8 - hay.length * 0.05);
+  return score * weight;
+}
+
 function score(q: string, c: RaycastCommand): number {
   if (!q) return 1;
-  const hay = (c.title + " " + (c.subtitle ?? "") + " " + (c.keywords ?? []).join(" ")).toLowerCase();
-  if (!hay.includes(q)) return 0;
-  let s = 1;
-  if (c.title.toLowerCase().startsWith(q)) s += 5;
-  if (c.title.toLowerCase().includes(q)) s += 2;
-  if ((c.keywords ?? []).some(k => k.startsWith(q))) s += 3;
-  return s;
+  const titleScore = fuzzyScore(q, c.title, 3);
+  if (titleScore === 0) {
+    // fall back to subtitle / keywords
+    const sub = fuzzyScore(q, c.subtitle ?? "", 1);
+    const kw = fuzzyScore(q, (c.keywords ?? []).join(" "), 1.5);
+    return sub + kw;
+  }
+  const sub = fuzzyScore(q, c.subtitle ?? "", 0.5);
+  const kw = fuzzyScore(q, (c.keywords ?? []).join(" "), 1);
+  return titleScore + sub + kw;
 }
 
 export function filterCommands(query: string): RaycastCommand[] {
@@ -133,8 +183,19 @@ export function filterCommands(query: string): RaycastCommand[] {
   return scored.map(x => x.c);
 }
 
+/** Resolve recent ids → commands, preserving recents order, dropping unknowns. */
+export function resolveRecents(ids: string[]): RaycastCommand[] {
+  const byId = new Map(ALL_COMMANDS.map(c => [c.id, c]));
+  const out: RaycastCommand[] = [];
+  for (const id of ids) {
+    const c = byId.get(id);
+    if (c) out.push({ ...c, section: "Recent" });
+  }
+  return out;
+}
+
 export function groupBySection(cmds: RaycastCommand[]) {
-  const order = ["Suggestions", "Commands", "Applications", "Extensions", "System", "Results"];
+  const order = ["Results", "Recent", "Suggestions", "Commands", "Applications", "Extensions", "System"];
   const map = new Map<string, RaycastCommand[]>();
   for (const c of cmds) {
     if (!map.has(c.section)) map.set(c.section, []);
@@ -144,6 +205,7 @@ export function groupBySection(cmds: RaycastCommand[]) {
     .filter(s => map.has(s))
     .map(s => ({ section: s, items: map.get(s)! }));
 }
+
 
 /** detect inline math: starts with digit or = or has math ops */
 export function detectInlineCalc(q: string): string | null {
