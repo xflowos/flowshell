@@ -87,8 +87,7 @@ export function RaycastWindow() {
     else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
     else if (e.key === "Enter") {
       e.preventDefault();
-      // mock action
-      if (selected) console.log("[run]", selected.id);
+      runCommand(selected);
     }
     else if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
@@ -97,7 +96,8 @@ export function RaycastWindow() {
     else if (e.key === "Escape") {
       if (query) setQuery("");
     }
-  }, [move, selected, menuOpen, query]);
+  }, [move, selected, menuOpen, query, runCommand]);
+
 
   return (
     <motion.div
@@ -144,12 +144,13 @@ export function RaycastWindow() {
               </div>
               {items.map(cmd => (
                 <CommandRow
-                  key={cmd.id}
+                  key={`${section}-${cmd.id}`}
                   cmd={cmd}
                   selected={cmd.id === selected?.id}
                   onHover={() => setSelectedId(cmd.id)}
-                  onClick={() => console.log("[run]", cmd.id)}
+                  onClick={() => runCommand(cmd)}
                 />
+
               ))}
             </div>
           ))}
@@ -173,7 +174,8 @@ export function RaycastWindow() {
         )}
         <div className="flex-1" />
         <button
-          onClick={() => console.log("[run]", selected?.id)}
+          onClick={() => runCommand(selected)}
+
           className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-2 h-7 rounded-md hover:bg-accent transition-colors"
         >
           <span>Open</span>
