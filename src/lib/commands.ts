@@ -1,9 +1,11 @@
 import {
-  Calculator, Clock, Settings, Sparkles, Search, Globe, Palette, Hash,
-  ClipboardList, FileText, Link as LinkIcon, Terminal, Zap, MessageSquare,
+  Calculator, Clock, Settings, Sparkles, Globe, Palette, Hash,
+  ClipboardList, FileText, Link as LinkIcon, Terminal, MessageSquare,
   Image as ImageIcon, Calendar, Music, Mail, Github, Cloud, Lock, Bot,
-  Store, Repeat, type LucideIcon,
+  Store, Repeat, FileQuestion, type LucideIcon,
 } from "lucide-react";
+import type { Cmd, Compat } from "@/lib/spec";
+import { ALL_SPECS } from "@/lib/specRegistry";
 
 export type CommandKind = "command" | "app" | "ai" | "extension" | "suggestion";
 
@@ -14,7 +16,7 @@ export interface RaycastCommand {
   section: string;
   kind: CommandKind;
   icon: LucideIcon;
-  /** mock detail pane content */
+  /** mock detail pane content — Step 2 will replace this with proto-driven rendering */
   detail?: {
     type: "markdown" | "metadata" | "preview";
     body?: string;
@@ -24,14 +26,79 @@ export interface RaycastCommand {
   keywords?: string[];
 }
 
-export const ALL_COMMANDS: RaycastCommand[] = [
-  // Suggestions (top, like Raycast root)
+// ─── Spec → UI adapter ───────────────────────────────────────────────────────
+// The ONLY place where a `Cmd` proto is projected to a launcher row.
+// UI components must never touch `Cmd` fields directly — they go through here.
+
+const SPEC_ICONS: Record<string, LucideIcon> = {
+  Calculator, Clock, ClipboardList, FileText, LinkIcon, Terminal,
+  Globe, Palette, Hash, Lock, Bot, Cloud, Repeat, Store, ImageIcon,
+  Mail, Calendar, Music, Github, Sparkles, Settings, MessageSquare,
+};
+
+const COMPAT_SECTION: Record<Compat, string> = {
+  pkg: "Commands",
+  lib: "Commands",
+  svc: "System",
+  app: "Applications",
+  sys: "System",
+};
+
+const COMPAT_KIND: Record<Compat, CommandKind> = {
+  pkg: "command",
+  lib: "command",
+  svc: "command",
+  app: "app",
+  sys: "command",
+};
+
+function renderSpecMarkdown(spec: Cmd): string {
+  const lines: string[] = [];
+  lines.push(`**${spec.desc.title ?? spec.name}** \`v${spec.version}\``);
+  lines.push("");
+  if (spec.help?.body) lines.push(spec.help.body);
+  else if (spec.desc.body) lines.push(spec.desc.body);
+  if (spec.opts.length) {
+    lines.push("");
+    lines.push("**Options**");
+    for (const o of spec.opts) {
+      const flags = [o.short, o.long].filter(Boolean).join(", ");
+      lines.push(`\`${flags}\` — ${o.help.title ?? ""}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+export function specToCommand(spec: Cmd): RaycastCommand {
+  const icon = (spec.ui?.icon && SPEC_ICONS[spec.ui.icon]) ?? FileQuestion;
+  return {
+    id: spec.name,
+    title: spec.desc.title ?? spec.name,
+    subtitle: spec.desc.body,
+    section: spec.ui?.section ?? COMPAT_SECTION[spec.compat],
+    kind: COMPAT_KIND[spec.compat],
+    icon,
+    keywords: [spec.name, ...spec.module.split("/").slice(-2)],
+    detail: { type: "markdown", body: renderSpecMarkdown(spec) },
+  };
+}
+
+/** Rows derived from real `Cmd` specs. Source of truth going forward. */
+const SPEC_COMMANDS: RaycastCommand[] = ALL_SPECS.map(specToCommand);
+
+// ─── Legacy hand-authored rows ───────────────────────────────────────────────
+// These will be migrated to .cmd.ts specs one-by-one in later steps. Anything
+// here is scaffolding — flag it as `// LEGACY` so it's visible in the diff.
+
+const LEGACY_COMMANDS: RaycastCommand[] = [
+  // LEGACY — migrate to specs/ask-ai.cmd.ts
   {
     id: "ai-chat", title: "Ask AI", subtitle: "Chat with the assistant",
     section: "Suggestions", kind: "ai", icon: Sparkles,
     keywords: ["chat", "gpt", "ask", "ai"],
     detail: { type: "markdown", body: "**Ask AI**\n\nStart a conversation with the built-in assistant.\nSupports follow-ups, code blocks, and inline actions.\n\n`⌘ ↵` to start a new chat." },
   },
+  // LEGACY — migrate to specs/search-web.cmd.ts
   {
     id: "search-web", title: "Search the Web", subtitle: "Open results in your browser",
     section: "Suggestions", kind: "command", icon: Globe,
@@ -41,29 +108,6 @@ export const ALL_COMMANDS: RaycastCommand[] = [
       { label: "Opens", value: "Default browser" },
       { label: "Shortcut", value: "⌘ ↵" },
     ]},
-  },
-  {
-    id: "clipboard", title: "Clipboard History", subtitle: "Recent copied items",
-    section: "Suggestions", kind: "command", icon: ClipboardList,
-    keywords: ["clip", "paste", "history"],
-    detail: { type: "metadata", meta: [
-      { label: "Items", value: "128" },
-      { label: "Last Copied", value: "2m ago" },
-      { label: "Storage", value: "Local only" },
-    ]},
-  },
-
-  // Commands
-  {
-    id: "calc", title: "Calculator", subtitle: "Quick math expressions",
-    section: "Commands", kind: "command", icon: Calculator,
-    keywords: ["calc", "math", "="],
-    detail: { type: "markdown", body: "**Calculator**\n\nType expressions like `12 * (3 + 5)` directly in the bar.\n\nSupports `+ - * / % ( )` and decimal numbers." },
-  },
-  {
-    id: "time", title: "Clock", subtitle: "Current date & time",
-    section: "Commands", kind: "command", icon: Clock,
-    keywords: ["time", "date", "clock", "now"],
   },
   {
     id: "color", title: "Color Picker", subtitle: "HEX • RGB • HSL converter",
@@ -110,6 +154,13 @@ export const ALL_COMMANDS: RaycastCommand[] = [
   { id: "settings", title: "Preferences", subtitle: "Configure the launcher", section: "System", kind: "command", icon: Settings },
   { id: "help", title: "Help", subtitle: "Show available commands", section: "System", kind: "command", icon: MessageSquare },
 ];
+
+/**
+ * The canonical command list — spec-derived rows first, legacy rows after.
+ * Order shouldn't matter functionally (sections handle grouping), but
+ * keeping specs first makes the migration progress visible.
+ */
+export const ALL_COMMANDS: RaycastCommand[] = [...SPEC_COMMANDS, ...LEGACY_COMMANDS];
 
 /**
  * Subsequence fuzzy score.
