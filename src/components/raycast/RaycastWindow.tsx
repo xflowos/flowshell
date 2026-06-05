@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, CornerDownLeft, Command, Calculator } from "lucide-react";
-import { filterCommands, groupBySection, detectInlineCalc, type RaycastCommand } from "@/lib/commands";
+import { filterCommands, groupBySection, detectInlineCalc, resolveRecents, type RaycastCommand } from "@/lib/commands";
+import { getRecents, recordUse } from "@/lib/recents";
 import { CommandRow } from "./CommandRow";
 import { DetailPane } from "./DetailPane";
 import { ActionMenu } from "./ActionMenu";
@@ -10,6 +11,7 @@ export function RaycastWindow() {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [recentIds, setRecentIds] = useState<string[]>(() => getRecents().map(r => r.id));
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -17,6 +19,17 @@ export function RaycastWindow() {
 
   const results = useMemo<RaycastCommand[]>(() => {
     const base = filterCommands(query);
+
+    // Inject Recents at top only when there's no search query
+    let withRecents = base;
+    if (!query.trim() && recentIds.length) {
+      const recents = resolveRecents(recentIds);
+      const recentIdSet = new Set(recents.map(r => r.id));
+      // dedupe: remove originals that are already shown as Recent
+      const rest = base.filter(c => !recentIdSet.has(c.id));
+      withRecents = [...recents, ...rest];
+    }
+
     if (calcResult !== null) {
       const inline: RaycastCommand = {
         id: "inline-calc",
@@ -27,10 +40,10 @@ export function RaycastWindow() {
         icon: Calculator,
         detail: { type: "markdown", body: `**= ${calcResult}**\n\nExpression: \`${query.trim()}\`` },
       };
-      return [inline, ...base];
+      return [inline, ...withRecents];
     }
-    return base;
-  }, [query, calcResult]);
+    return withRecents;
+  }, [query, calcResult, recentIds]);
 
   const flat = results;
   const grouped = useMemo(() => groupBySection(flat), [flat]);
@@ -38,12 +51,23 @@ export function RaycastWindow() {
   const selectedIndex = Math.max(0, flat.findIndex(c => c.id === selectedId));
   const selected = flat[selectedIndex] ?? flat[0];
 
+  const runCommand = useCallback((cmd: RaycastCommand | undefined) => {
+    if (!cmd) return;
+    // don't pollute recents with synthesized inline results
+    if (cmd.id !== "inline-calc") {
+      const updated = recordUse(cmd.id);
+      setRecentIds(updated.map(r => r.id));
+    }
+    console.log("[run]", cmd.id);
+  }, []);
+
   useEffect(() => { inputRef.current?.focus(); }, []);
   useEffect(() => {
     if (flat.length && !flat.some(c => c.id === selectedId)) {
       setSelectedId(flat[0].id);
     }
   }, [flat, selectedId]);
+
 
   // scroll selected into view
   useEffect(() => {
