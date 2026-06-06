@@ -64,6 +64,13 @@ export default {
           foreground: "hsl(var(--kbd-fg))",
         },
         divider: "hsl(var(--divider))",
+        terminal: {
+          bg: "hsl(var(--terminal-bg))",
+          surface: "hsl(var(--terminal-surface))",
+          border: "hsl(var(--terminal-border))",
+          fg: "hsl(var(--terminal-fg))",
+          "fg-muted": "hsl(var(--terminal-fg-muted))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
