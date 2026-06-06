@@ -266,8 +266,103 @@ export function detectInlineCalc(q: string): string | null {
   if (!/^[\d+\-*/().%\s.]+$/.test(t)) return null;
   if (!/[+\-*/%]/.test(t) && !q.trim().startsWith("=")) return null;
   try {
-    const result = Function(`"use strict"; return (${t})`)();
-    if (typeof result === "number" && isFinite(result)) return String(result);
+    const result = evalMath(t);
+    if (result !== null && isFinite(result)) {
+      // trim float noise like 0.30000000000000004 → 0.3
+      return String(Math.round(result * 1e12) / 1e12);
+    }
   } catch { /* ignore */ }
   return null;
 }
+
+/**
+ * Safe arithmetic evaluator — shunting-yard → RPN.
+ * Zero dependencies, no eval/Function. Supports + - * / % ( ) unary +/-.
+ */
+function evalMath(input: string): number | null {
+  type Tok = { t: "num"; v: number } | { t: "op"; v: string } | { t: "("; } | { t: ")"; };
+  const toks: Tok[] = [];
+  let i = 0;
+  while (i < input.length) {
+    const c = input[i];
+    if (c === " " || c === "\t") { i++; continue; }
+    if (c === "(") { toks.push({ t: "(" }); i++; continue; }
+    if (c === ")") { toks.push({ t: ")" }); i++; continue; }
+    if ("+-*/%".includes(c)) {
+      // unary +/-: at start or after another op / open-paren
+      const prev = toks[toks.length - 1];
+      const isUnary = (c === "+" || c === "-") && (!prev || prev.t === "op" || prev.t === "(");
+      if (isUnary) {
+        // collapse into the number that follows
+        toks.push({ t: "num", v: 0 });
+      }
+      toks.push({ t: "op", v: c });
+      i++;
+      continue;
+    }
+    if ((c >= "0" && c <= "9") || c === ".") {
+      let j = i;
+      let seenDot = false;
+      while (j < input.length && ((input[j] >= "0" && input[j] <= "9") || input[j] === ".")) {
+        if (input[j] === ".") {
+          if (seenDot) return null;
+          seenDot = true;
+        }
+        j++;
+      }
+      const n = Number(input.slice(i, j));
+      if (!isFinite(n)) return null;
+      toks.push({ t: "num", v: n });
+      i = j;
+      continue;
+    }
+    return null; // unknown char — whitelist should prevent reaching here
+  }
+
+  // shunting-yard
+  const prec: Record<string, number> = { "+": 1, "-": 1, "*": 2, "/": 2, "%": 2 };
+  const out: Tok[] = [];
+  const ops: Tok[] = [];
+  for (const tk of toks) {
+    if (tk.t === "num") out.push(tk);
+    else if (tk.t === "op") {
+      while (ops.length) {
+        const top = ops[ops.length - 1];
+        if (top.t === "op" && prec[top.v] >= prec[tk.v]) out.push(ops.pop()!);
+        else break;
+      }
+      ops.push(tk);
+    } else if (tk.t === "(") ops.push(tk);
+    else if (tk.t === ")") {
+      while (ops.length && ops[ops.length - 1].t !== "(") out.push(ops.pop()!);
+      if (!ops.length) return null;
+      ops.pop(); // discard "("
+    }
+  }
+  while (ops.length) {
+    const top = ops.pop()!;
+    if (top.t === "(" || top.t === ")") return null;
+    out.push(top);
+  }
+
+  // RPN eval
+  const stack: number[] = [];
+  for (const tk of out) {
+    if (tk.t === "num") { stack.push(tk.v); continue; }
+    if (tk.t !== "op") return null;
+    const b = stack.pop(); const a = stack.pop();
+    if (a === undefined || b === undefined) return null;
+    let r: number;
+    switch (tk.v) {
+      case "+": r = a + b; break;
+      case "-": r = a - b; break;
+      case "*": r = a * b; break;
+      case "/": if (b === 0) return null; r = a / b; break;
+      case "%": if (b === 0) return null; r = a % b; break;
+      default: return null;
+    }
+    stack.push(r);
+  }
+  return stack.length === 1 ? stack[0] : null;
+}
+
