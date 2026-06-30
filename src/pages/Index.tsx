@@ -1,4 +1,4 @@
-import { RaycastWindow } from "@/components/raycast/RaycastWindow";
+import { MorphWindow } from "@/components/prompt/MorphWindow";
 
 const Index = () => {
   return (
@@ -16,7 +16,7 @@ const Index = () => {
         />
       </div>
       <main className="relative z-10 w-full flex justify-center">
-        <RaycastWindow />
+        <MorphWindow />
       </main>
     </div>
   );
