@@ -5,7 +5,7 @@
 
 import { detectInlineCalc } from "@/lib/commands";
 
-export type IntentKind = "idle" | "ask" | "shell" | "tool" | "host";
+export type IntentKind = "idle" | "ask" | "shell" | "tool" | "host" | "files";
 
 export interface Intent {
   kind: IntentKind;
@@ -46,16 +46,40 @@ const TOOL_VERBS: Record<string, ToolId> = {
   hex: "color",
 };
 
+/** Verbs that spawn a dedicated window kind. */
+const WINDOW_VERBS: Record<string, IntentKind> = {
+  files: "files",
+  fs: "files",
+  ls: "files",
+  term: "shell",
+  terminal: "shell",
+  sh: "shell",
+  browse: "host",
+  web: "host",
+};
+
 const MODE_LABEL: Record<IntentKind, string> = {
   idle: "NORMAL",
   ask: "ASK",
   shell: "SHELL",
   tool: "TOOL",
   host: "HOST",
+  files: "FILES",
 };
 
 export function modeBadge(k: IntentKind) {
   return MODE_LABEL[k];
+}
+
+export function shortLabel(i: Intent): string {
+  switch (i.kind) {
+    case "shell": return "shell";
+    case "files": return `files${i.args ? ` ${truncate(i.args, 18)}` : ""}`;
+    case "host":  return `host:${i.hostId ?? "?"}`;
+    case "ask":   return `ask`;
+    case "tool":  return i.tool ?? "tool";
+    default:      return "";
+  }
 }
 
 /** Pure parse. */
@@ -75,14 +99,14 @@ export function parse(raw: string): Intent {
     };
   }
 
-  // $shell
+  // $shell — spawns a persistent terminal window, pre-runs the command
   if (trimmed.startsWith("$")) {
     const args = trimmed.slice(1).trim();
     return {
       kind: "shell",
       raw,
       args,
-      hint: args ? `shell → ${truncate(args, 60)}` : "shell · try: ls, pwd, date, echo hi",
+      hint: args ? `↵ open terminal · run: ${truncate(args, 50)}` : "↵ open terminal",
     };
   }
 
@@ -118,13 +142,29 @@ export function parse(raw: string): Intent {
       hostId,
       raw,
       args,
-      hint: `host → ${HOSTS[hostId].label}${args ? ` · ${truncate(args, 40)}` : ""}`,
+      hint: `↵ open ${HOSTS[hostId].label}${args ? ` · ${truncate(args, 40)}` : ""}`,
     };
   }
 
-  // bare verb → tool
+  // bare verb: window-spawning verbs first, then tools
   const [verb, ...rest] = trimmed.split(/\s+/);
-  const toolId = TOOL_VERBS[verb.toLowerCase()];
+  const vLower = verb.toLowerCase();
+  const winKind = WINDOW_VERBS[vLower];
+  if (winKind) {
+    const args = rest.join(" ");
+    if (winKind === "files") {
+      return { kind: "files", raw, args, hint: `↵ open files${args ? ` · ${truncate(args, 40)}` : ""}` };
+    }
+    if (winKind === "shell") {
+      return { kind: "shell", raw, args, hint: `↵ open terminal${args ? ` · run: ${truncate(args, 40)}` : ""}` };
+    }
+    if (winKind === "host") {
+      // default to duckduckgo when using bare `browse`/`web`
+      return { kind: "host", hostId: "duckduckgo", raw, args, hint: `↵ browse duckduckgo${args ? ` · ${truncate(args, 40)}` : ""}` };
+    }
+  }
+
+  const toolId = TOOL_VERBS[vLower];
   if (toolId) {
     const args = rest.join(" ");
     let hint = `${toolId} · ${args || "ready"}`;
