@@ -5,7 +5,7 @@
 
 import { detectInlineCalc } from "@/lib/commands";
 
-export type IntentKind = "idle" | "ask" | "shell" | "tool" | "host" | "files";
+export type IntentKind = "idle" | "ask" | "shell" | "tool" | "host" | "files" | "editor";
 
 export interface Intent {
   kind: IntentKind;
