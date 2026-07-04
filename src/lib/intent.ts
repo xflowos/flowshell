@@ -5,7 +5,7 @@
 
 import { detectInlineCalc } from "@/lib/commands";
 
-export type IntentKind = "idle" | "ask" | "shell" | "tool" | "host" | "files";
+export type IntentKind = "idle" | "ask" | "shell" | "tool" | "host" | "files" | "editor";
 
 export interface Intent {
   kind: IntentKind;
@@ -56,6 +56,11 @@ const WINDOW_VERBS: Record<string, IntentKind> = {
   sh: "shell",
   browse: "host",
   web: "host",
+  edit: "editor",
+  editor: "editor",
+  vim: "editor",
+  nano: "editor",
+  note: "editor",
 };
 
 const MODE_LABEL: Record<IntentKind, string> = {
@@ -65,6 +70,7 @@ const MODE_LABEL: Record<IntentKind, string> = {
   tool: "TOOL",
   host: "HOST",
   files: "FILES",
+  editor: "EDIT",
 };
 
 export function modeBadge(k: IntentKind) {
@@ -78,6 +84,7 @@ export function shortLabel(i: Intent): string {
     case "host":  return `host:${i.hostId ?? "?"}`;
     case "ask":   return `ask`;
     case "tool":  return i.tool ?? "tool";
+    case "editor": return `edit${i.args ? ` ${truncate(i.args, 16)}` : ""}`;
     default:      return "";
   }
 }
@@ -161,6 +168,9 @@ export function parse(raw: string): Intent {
     if (winKind === "host") {
       // default to duckduckgo when using bare `browse`/`web`
       return { kind: "host", hostId: "duckduckgo", raw, args, hint: `↵ browse duckduckgo${args ? ` · ${truncate(args, 40)}` : ""}` };
+    }
+    if (winKind === "editor") {
+      return { kind: "editor", raw, args, hint: `↵ edit ${args || "untitled.txt"}` };
     }
   }
 
