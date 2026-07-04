@@ -169,6 +169,9 @@ export function parse(raw: string): Intent {
       // default to duckduckgo when using bare `browse`/`web`
       return { kind: "host", hostId: "duckduckgo", raw, args, hint: `↵ browse duckduckgo${args ? ` · ${truncate(args, 40)}` : ""}` };
     }
+    if (winKind === "editor") {
+      return { kind: "editor", raw, args, hint: `↵ edit ${args || "untitled.txt"}` };
+    }
   }
 
   const toolId = TOOL_VERBS[vLower];
