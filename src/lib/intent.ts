@@ -56,6 +56,11 @@ const WINDOW_VERBS: Record<string, IntentKind> = {
   sh: "shell",
   browse: "host",
   web: "host",
+  edit: "editor",
+  editor: "editor",
+  vim: "editor",
+  nano: "editor",
+  note: "editor",
 };
 
 const MODE_LABEL: Record<IntentKind, string> = {
@@ -65,6 +70,7 @@ const MODE_LABEL: Record<IntentKind, string> = {
   tool: "TOOL",
   host: "HOST",
   files: "FILES",
+  editor: "EDIT",
 };
 
 export function modeBadge(k: IntentKind) {
