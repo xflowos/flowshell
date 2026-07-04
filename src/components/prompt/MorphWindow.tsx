@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { CornerDownLeft } from "lucide-react";
-import { parse, modeBadge, HOSTS, type Intent } from "@/lib/intent";
+import { CornerDownLeft, X, ChevronLeft } from "lucide-react";
+import { parse, modeBadge, shortLabel, type Intent } from "@/lib/intent";
 import { SURFACES } from "@/lib/surfaceRegistry";
 import { InlineHint } from "./InlineHint";
 
 /**
- * MorphWindow — the window IS the prompt.
+ * MorphWindow — the window IS the prompt, with a back-stack of surfaces.
  *
- *   idle:        ┌─ titlebar ─┐
- *                │   prompt   │     (1 line)
- *                └─ status  ──┘
+ *   idle:        1-line prompt only.
+ *   typing:      +1 hint row.
+ *   commit:      push intent onto stack, render top surface.
+ *   cmd+[ / esc: pop.
  *
- *   typing:      same height + 1-row inline hint slide-down
- *
- *   committed:   window animates to surface height
- *                surface mounts inside the same chrome
+ * Windows accumulate: `$ls` then `files` then `@host/duckduckgo cats` leaves
+ * a stack of three. Titlebar shows the breadcrumb; ✕ closes current; Cmd+[
+ * pops one; Esc pops one; Esc on empty stack clears the query then blurs.
  */
 
 const TITLEBAR = 28;
@@ -25,43 +25,58 @@ const STATUSBAR = 22;
 
 export function MorphWindow() {
   const [query, setQuery] = useState("");
-  const [committed, setCommitted] = useState<Intent | null>(null);
+  const [stack, setStack] = useState<Intent[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const intent = useMemo(() => parse(query), [query]);
-  const active = committed ?? null;
-  const surface = active && active.kind !== "idle" ? SURFACES[active.kind] : null;
+  const top = stack[stack.length - 1] ?? null;
+  const surface = top && top.kind !== "idle" ? SURFACES[top.kind] : null;
 
-  // baseline (no surface) height = chrome + prompt + (hint?)
-  const idleHeight = TITLEBAR + PROMPT + STATUSBAR + (intent.hint && !active ? HINT : 0);
+  const idleHeight = TITLEBAR + PROMPT + STATUSBAR + (intent.hint && !top ? HINT : 0);
   const totalHeight = surface ? TITLEBAR + PROMPT + STATUSBAR + surface.height : idleHeight;
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   function commit() {
     if (intent.kind === "idle") return;
-    setCommitted(intent);
+    setStack((s) => [...s, intent]);
+    setQuery("");
   }
 
-  function exit() {
-    if (active) { setCommitted(null); return; }
-    if (query) { setQuery(""); return; }
-    inputRef.current?.blur();
+  function pop() {
+    setStack((s) => s.slice(0, -1));
+    // return focus to the prompt after collapsing
+    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
-  function onKeyDown(e: React.KeyboardEvent) {
+  function clearAll() {
+    setStack([]);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  // window-level shortcuts: Cmd/Ctrl+[ pops; Cmd/Ctrl+Shift+K clears
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key === "[") { e.preventDefault(); if (stack.length) pop(); }
+      else if (mod && e.shiftKey && (e.key === "K" || e.key === "k")) { e.preventDefault(); clearAll(); }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [stack.length]);
+
+  function onPromptKey(e: React.KeyboardEvent) {
     if (e.key === "Enter") { e.preventDefault(); commit(); }
-    else if (e.key === "Escape") { e.preventDefault(); exit(); }
+    else if (e.key === "Escape") {
+      e.preventDefault();
+      if (stack.length) pop();
+      else if (query) setQuery("");
+      else inputRef.current?.blur();
+    }
   }
 
-  // re-parse the live `query` for the badge; once committed, lock to that intent's kind
-  const displayKind = active?.kind ?? intent.kind;
-  const titleSuffix =
-    active?.kind === "host" && active.hostId ? ` · host: ${HOSTS[active.hostId].label}` :
-    active?.kind === "ask" ? " · ask" :
-    active?.kind === "shell" ? " · shell" :
-    active?.kind === "tool" && active.tool ? ` · ${active.tool}` :
-    "";
+  const displayKind = top?.kind ?? intent.kind;
+  const crumbs = stack.map(shortLabel).filter(Boolean);
 
   return (
     <motion.div
@@ -70,13 +85,38 @@ export function MorphWindow() {
       transition={{ type: "spring", stiffness: 320, damping: 32, mass: 0.7 }}
       className="tw-window tw-window-focused w-full max-w-[760px] overflow-hidden flex flex-col"
     >
-      {/* titlebar */}
+      {/* titlebar — breadcrumb + close */}
       <div className="tw-titlebar shrink-0">
         <span className="tw-titlebar-dot" />
         <span className="text-foreground/80">flowprompt</span>
         <span className="text-terminal-fg-muted opacity-50">·</span>
-        <span>~/flow{titleSuffix}</span>
+        <span className="truncate">
+          ~/flow
+          {crumbs.map((c, i) => (
+            <span key={i} className={i === crumbs.length - 1 ? "text-accent" : "text-terminal-fg-muted"}>
+              <span className="opacity-40 mx-1">›</span>{c}
+            </span>
+          ))}
+        </span>
         <span className="flex-1" />
+        {stack.length > 0 && (
+          <>
+            <button
+              onClick={pop}
+              title="Back (⌘[)"
+              className="inline-flex items-center gap-1 px-1.5 h-5 text-[10px] text-terminal-fg-muted hover:text-foreground rounded"
+            >
+              <ChevronLeft className="w-3 h-3" /> back
+            </button>
+            <button
+              onClick={clearAll}
+              title="Close all (⌘⇧K)"
+              className="inline-flex items-center gap-1 px-1.5 h-5 text-[10px] text-terminal-fg-muted hover:text-destructive rounded"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </>
+        )}
         <span className="tw-badge">v0.1</span>
       </div>
 
@@ -87,8 +127,8 @@ export function MorphWindow() {
           ref={inputRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="type to morph…   ?ask  $shell  =calc  @host/duckduckgo"
+          onKeyDown={onPromptKey}
+          placeholder={stack.length ? "stack another window…  files · $ls · @host/duckduckgo" : "type to morph…   ?ask  $shell  files  =calc  @host/duckduckgo"}
           spellCheck={false}
           autoComplete="off"
           className="flex-1 bg-transparent text-[13.5px] font-mono text-foreground placeholder:text-terminal-fg-muted/60 outline-none caret-accent"
@@ -98,19 +138,19 @@ export function MorphWindow() {
         </span>
       </div>
 
-      {/* hint row (typing) OR surface body (committed) */}
+      {/* body: hint row (typing) OR top-of-stack surface */}
       <div className="flex-1 min-h-0 overflow-hidden">
         <AnimatePresence mode="wait">
-          {active && surface ? (
+          {top && surface ? (
             <motion.div
-              key={`surface-${active.kind}-${active.raw}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              key={`surface-${stack.length}-${top.kind}-${top.raw}`}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.18 }}
               className="h-full"
             >
-              <surface.Component intent={active} />
+              <surface.Component intent={top} />
             </motion.div>
           ) : intent.hint ? (
             <InlineHint key="hint" hint={intent.hint} />
@@ -122,13 +162,15 @@ export function MorphWindow() {
       <div className="tw-statusbar shrink-0">
         <span className="tw-statusbar-mode">{modeBadge(displayKind)}</span>
         <span className="px-3 truncate">
-          {active ? `surface: ${active.kind}${titleSuffix.replace(/^ · /, " ")}` : intent.hint ?? "ready"}
+          {stack.length
+            ? `${stack.length} window${stack.length === 1 ? "" : "s"} · top: ${shortLabel(top!)}`
+            : intent.hint ?? "ready"}
         </span>
         <span className="flex-1" />
-        {active ? (
-          <button onClick={exit} className="flex items-center gap-1.5 px-3 h-full hover:text-foreground transition-colors">
+        {stack.length > 0 ? (
+          <button onClick={pop} className="flex items-center gap-1.5 px-3 h-full hover:text-foreground transition-colors">
             <span className="kbd">esc</span>
-            <span>collapse</span>
+            <span>back</span>
           </button>
         ) : (
           <button onClick={commit} className="flex items-center gap-1.5 px-3 h-full hover:text-foreground transition-colors disabled:opacity-40" disabled={intent.kind === "idle"}>
