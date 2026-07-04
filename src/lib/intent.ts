@@ -84,6 +84,7 @@ export function shortLabel(i: Intent): string {
     case "host":  return `host:${i.hostId ?? "?"}`;
     case "ask":   return `ask`;
     case "tool":  return i.tool ?? "tool";
+    case "editor": return `edit${i.args ? ` ${truncate(i.args, 16)}` : ""}`;
     default:      return "";
   }
 }
