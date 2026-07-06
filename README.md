@@ -1,73 +1,146 @@
-# Welcome to your Lovable project
+# FlowRunner
 
-## Project info
+> **The window *is* the prompt.**
+> A morphing command surface that stacks tools instead of opening apps.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+<p align="center">
+  <em>Type <code>?</code> to ask · <code>$</code> to shell · <code>=</code> to calc · <code>@host/</code> to browse · bare verbs to spawn windows</em>
+</p>
 
-## How can I edit this code?
+---
 
-There are several ways of editing your application.
+## What it is
 
-**Use Lovable**
+FlowRunner is a keyboard-first, Spotlight/Raycast-adjacent command window with one twist: **every command morphs the window into the tool you asked for**, and those morphs stack. `Enter` pushes a surface. `Esc` or `Cmd+[` pops one. There's no separate app — the window *becomes* the terminal, the file browser, the text editor, the embedded browser, the AI chat.
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+Six surfaces ship today:
 
-Changes made via Lovable will be committed automatically to this repo.
+| Surface  | Trigger examples                        |
+| -------- | --------------------------------------- |
+| Ask      | `?why is the sky blue`                  |
+| Shell    | `$ls src`, `term`, `sh`                 |
+| Tool     | `=2+2*3`, `calc`, `clock`, `color #f80` |
+| Files    | `files src`, `ls`, `fs`                 |
+| Editor   | `edit notes.md`, `vim`, `nano`, `note`  |
+| Host     | `@host/wiki react`, `browse`, `web`     |
 
-**Use your preferred IDE**
+## Screenshots
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+Deep-navy canvas, amber glow, mono type. See `DESIGN.md` for the full system.
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+## Quick start
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+git clone <this repo>
+cd flowrunner
+./install.sh          # bootstraps deps, starts dev server on :8080
 ```
 
-**Edit a file directly in GitHub**
+`install.sh` prefers `bun`, falls back to `npm`.
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+## Architecture at a glance
 
-**Use GitHub Codespaces**
+```mermaid
+flowchart TD
+    User([Keystroke]) --> Input[MorphWindow input]
+    Input --> Parse["parse(query) — src/lib/intent.ts"]
+    Parse --> Intent{{"Intent { kind, args, hint }"}}
+    Intent -->|"typing"| Hint[InlineHint preview]
+    Intent -->|"Enter"| Push[Push onto stack]
+    Push --> Stack[["Surface Stack (LIFO)"]]
+    Stack --> Registry[surfaceRegistry.ts]
+    Registry --> Ask[AskSurface]
+    Registry --> Shell[ShellSurface]
+    Registry --> Tool[ToolSurface]
+    Registry --> Files[FilesSurface]
+    Registry --> Editor[EditorSurface]
+    Registry --> Host[HostedSurface]
+    Ask --> Chrome[Shared chrome — titlebar breadcrumb + statusbar]
+    Shell --> Chrome
+    Tool --> Chrome
+    Files --> Chrome
+    Editor --> Chrome
+    Host --> Chrome
+    Chrome --> Screen([Rendered window])
+    Screen -.->|"Esc / Cmd+[ pops"| Stack
+```
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+## Code path: a single command
 
-## What technologies are used for this project?
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant MW as MorphWindow
+    participant P as parse()
+    participant SR as surfaceRegistry
+    participant S as Surface
+    U->>MW: types "$ls src"
+    MW->>P: parse("$ls src")
+    P-->>MW: Intent{kind:"shell", args:"ls src", hint:"↵ open terminal · run: ls src"}
+    MW->>MW: render InlineHint
+    U->>MW: presses Enter
+    MW->>MW: stack.push(intent), clear input
+    MW->>SR: SURFACES["shell"]
+    SR-->>MW: {Component: ShellSurface, height: 340}
+    MW->>S: <ShellSurface intent={intent} />
+    S-->>U: fake tty output, cursor blinks
+    U->>MW: presses Cmd+[
+    MW->>MW: stack.pop()
+    MW-->>U: previous surface (or idle prompt)
+```
 
-This project is built with:
+## Directory map
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+```
+src/
+├── lib/
+│   ├── intent.ts            # parse() — pure, single source of truth
+│   ├── surfaceRegistry.ts   # kind → component + preferred height
+│   ├── spec.ts              # FlowSpec / Cmd proto mirror
+│   ├── specRegistry.ts      # in-memory Cmd catalog
+│   └── commands.ts          # legacy fuzzy matcher
+├── components/
+│   ├── prompt/
+│   │   ├── MorphWindow.tsx  # chrome + stack + keyboard
+│   │   └── InlineHint.tsx   # 1-row pre-commit hint
+│   └── surfaces/
+│       ├── AskSurface.tsx
+│       ├── ShellSurface.tsx
+│       ├── ToolSurface.tsx
+│       ├── HostedSurface.tsx
+│       ├── FilesSurface.tsx
+│       └── EditorSurface.tsx
+├── specs/                   # authored Cmd specs (calc, clock, clipboard)
+└── pages/Index.tsx          # mounts MorphWindow
+```
 
-## How can I deploy this project?
+## Keyboard
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+| Keys                | Action                                  |
+| ------------------- | --------------------------------------- |
+| any                 | type into prompt                        |
+| `Enter`             | commit → push surface onto stack        |
+| `Esc`               | pop top surface (or blur if empty)      |
+| `Cmd+[` / `Ctrl+[`  | pop top surface                         |
+| `Cmd+Shift+K`       | clear entire stack                      |
+| `Cmd/Ctrl+S`        | save (inside Editor surface)            |
+| `↑` / `↓`           | history (inside Shell surface)          |
 
-## Can I connect a custom domain to my Lovable project?
+## Stack
 
-Yes, you can!
+React 18 · TypeScript 5 · Vite 5 · Tailwind 3 · shadcn/ui · Framer Motion 11 · Lucide.
+See `DEVSTACK.md` for the complete rationale and the operating-environment matrix.
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+## Docs
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+- **[DESIGN.md](./DESIGN.md)** — colors, type, motion, feeling & energy.
+- **[AGENTS.md](./AGENTS.md)** — architecture bible, parser, surfaces, roadmap.
+- **[DEVSTACK.md](./DEVSTACK.md)** — stack choices + operating environments (Web / Desktop / Local / SSR).
+
+## Status
+
+Experimental. Web build is shipped; desktop (Tauri) shell is planned. See `AGENTS.md` §10.
+
+## License
+
+MIT.
