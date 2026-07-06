@@ -8,7 +8,11 @@
 </p>
 
 ---
-![Flowrunner](https://raw.githubusercontent.com/xflowos/flowshell/main/flowrunner.png)
+
+<img src="https://raw.githubusercontent.com/xflowos/flowshell/main/flowrunner.png" width="600">
+
+---
+
 ## What it is
 
 FlowRunner is a keyboard-first, Spotlight/Raycast-adjacent command window with one twist: **every command morphs the window into the tool you asked for**, and those morphs stack. `Enter` pushes a surface. `Esc` or `Cmd+[` pops one. There's no separate app — the window *becomes* the terminal, the file browser, the text editor, the embedded browser, the AI chat.
