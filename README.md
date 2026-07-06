@@ -9,8 +9,7 @@
 
 ---
 
-<img src="https://github.com/xflowos/flowshell/main/flowrunner.png" width="600">
-
+<img src="https://raw.githubusercontent.com/xflowos/flowshell/main/flowrunner.png" width="600">
 ---
 
 ## What it is
