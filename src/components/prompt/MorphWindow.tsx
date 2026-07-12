@@ -4,21 +4,23 @@ import { CornerDownLeft, X, ChevronLeft } from "lucide-react";
 import { parse, modeBadge, shortLabel, type Intent } from "@/lib/intent";
 import { SURFACES } from "@/lib/surfaceRegistry";
 import { InlineHint } from "./InlineHint";
+import { QuickTags, useQuickActions } from "./QuickTags";
+import { openTab, openWindow, pickDirectory, pickFile, isSupported as fsSupported } from "@/lib/localfs";
+import { toast } from "@/hooks/use-toast";
 
 /**
- * MorphWindow — the window IS the prompt, with a back-stack of surfaces.
+ * MorphWindow — the window IS the prompt, with a back-stack of surfaces
+ * and a QuickTags helper row above the input.
  *
- *   idle:        1-line prompt only.
+ *   idle:        titlebar + tags + prompt + statusbar.
  *   typing:      +1 hint row.
  *   commit:      push intent onto stack, render top surface.
+ *   fullscreen:  hide tags+prompt+hint, surface owns everything but chrome.
  *   cmd+[ / esc: pop.
- *
- * Windows accumulate: `$ls` then `files` then `@host/duckduckgo cats` leaves
- * a stack of three. Titlebar shows the breadcrumb; ✕ closes current; Cmd+[
- * pops one; Esc pops one; Esc on empty stack clears the query then blurs.
  */
 
 const TITLEBAR = 28;
+const TAGS = 36;
 const PROMPT = 48;
 const HINT = 24;
 const STATUSBAR = 22;
@@ -31,9 +33,59 @@ export function MorphWindow() {
   const intent = useMemo(() => parse(query), [query]);
   const top = stack[stack.length - 1] ?? null;
   const surface = top && top.kind !== "idle" ? SURFACES[top.kind] : null;
+  const fullscreen = !!surface?.fullscreen;
 
-  const idleHeight = TITLEBAR + PROMPT + STATUSBAR + (intent.hint && !top ? HINT : 0);
-  const totalHeight = surface ? TITLEBAR + PROMPT + STATUSBAR + surface.height : idleHeight;
+  // --- quick actions ---------------------------------------------------------
+  function push(i: Intent) { setStack((s) => [...s, i]); setQuery(""); }
+  const actions = useQuickActions(top, {
+    openTab: (url) => {
+      openTab(url) ? toast({ title: "opened in new tab", description: url })
+                   : toast({ title: "blocked by popup blocker", description: url, variant: "destructive" });
+    },
+    openWindow: (url) => {
+      openWindow(url) ? toast({ title: "opened in new window", description: url })
+                     : toast({ title: "blocked by popup blocker", description: url, variant: "destructive" });
+    },
+    pickDir: async () => {
+      if (!fsSupported()) {
+        toast({ title: "not supported", description: "File System Access API is Chromium-only for now.", variant: "destructive" });
+        return;
+      }
+      try {
+        const h = await pickDirectory();
+        if (h) {
+          toast({ title: "opened folder", description: h.name });
+          push({ kind: "files", raw: `files ${h.name}`, args: `local:${h.name}`, hint: "" });
+        }
+      } catch { /* user cancelled */ }
+    },
+    pickFile: async () => {
+      if (!fsSupported()) {
+        toast({ title: "not supported", description: "File System Access API is Chromium-only for now.", variant: "destructive" });
+        return;
+      }
+      try {
+        const f = await pickFile();
+        if (f) {
+          toast({ title: "picked file", description: `${f.name} · ${f.size}b` });
+          if (/\.(md|markdown)$/i.test(f.name)) {
+            const text = await f.text();
+            try { localStorage.setItem("flow.editor:" + f.name, text); } catch { /* noop */ }
+            push({ kind: "markdown", raw: `md ${f.name}`, args: f.name, hint: "" });
+          }
+        }
+      } catch { /* user cancelled */ }
+    },
+    openViewer: () => push({ kind: "markdown", raw: "md", args: "", hint: "" }),
+  });
+
+  // --- geometry --------------------------------------------------------------
+  const idleHeight = TITLEBAR + TAGS + PROMPT + STATUSBAR + (intent.hint && !top ? HINT : 0);
+  const totalHeight = surface
+    ? (fullscreen
+        ? TITLEBAR + STATUSBAR + surface.height
+        : TITLEBAR + TAGS + PROMPT + STATUSBAR + surface.height)
+    : idleHeight;
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
@@ -45,7 +97,6 @@ export function MorphWindow() {
 
   function pop() {
     setStack((s) => s.slice(0, -1));
-    // return focus to the prompt after collapsing
     requestAnimationFrame(() => inputRef.current?.focus());
   }
 
@@ -54,16 +105,17 @@ export function MorphWindow() {
     requestAnimationFrame(() => inputRef.current?.focus());
   }
 
-  // window-level shortcuts: Cmd/Ctrl+[ pops; Cmd/Ctrl+Shift+K clears
+  // window-level shortcuts: Cmd/Ctrl+[ pops; Cmd/Ctrl+Shift+K clears; Esc pops when fullscreen
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key === "[") { e.preventDefault(); if (stack.length) pop(); }
       else if (mod && e.shiftKey && (e.key === "K" || e.key === "k")) { e.preventDefault(); clearAll(); }
+      else if (fullscreen && e.key === "Escape") { e.preventDefault(); pop(); }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [stack.length]);
+  }, [stack.length, fullscreen]);
 
   function onPromptKey(e: React.KeyboardEvent) {
     if (e.key === "Enter") { e.preventDefault(); commit(); }
@@ -85,7 +137,7 @@ export function MorphWindow() {
       transition={{ type: "spring", stiffness: 320, damping: 32, mass: 0.7 }}
       className="tw-window tw-window-focused w-full max-w-[760px] overflow-hidden flex flex-col"
     >
-      {/* titlebar — breadcrumb + close */}
+      {/* titlebar */}
       <div className="tw-titlebar shrink-0">
         <span className="tw-titlebar-dot" />
         <span className="text-foreground/80">flowprompt</span>
@@ -120,25 +172,30 @@ export function MorphWindow() {
         <span className="tw-badge">v0.1</span>
       </div>
 
-      {/* prompt input row */}
-      <div className="flex items-center gap-2 px-3 shrink-0 border-b border-terminal-border bg-terminal-bg" style={{ height: PROMPT }}>
-        <span className="tw-prompt-prefix text-[13px]">~/flow <span className="text-accent">❯</span></span>
-        <input
-          ref={inputRef}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={onPromptKey}
-          placeholder={stack.length ? "stack another window…  files · $ls · @host/duckduckgo" : "type to morph…   ?ask  $shell  files  =calc  @host/duckduckgo"}
-          spellCheck={false}
-          autoComplete="off"
-          className="flex-1 bg-transparent text-[13.5px] font-mono text-foreground placeholder:text-terminal-fg-muted/60 outline-none caret-accent"
-        />
-        <span className={`tw-badge ${displayKind !== "idle" ? "tw-badge-accent" : ""}`}>
-          {modeBadge(displayKind)}
-        </span>
-      </div>
+      {/* quick tags + prompt — hidden when the top surface is fullscreen */}
+      {!fullscreen && (
+        <>
+          <QuickTags actions={actions} />
+          <div className="flex items-center gap-2 px-3 shrink-0 border-b border-terminal-border bg-terminal-bg" style={{ height: PROMPT }}>
+            <span className="tw-prompt-prefix text-[13px]">~/flow <span className="text-accent">❯</span></span>
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={onPromptKey}
+              placeholder={stack.length ? "stack another window…  files · $ls · md README.md" : "type to morph…   ?ask  $shell  files  =calc  md README.md"}
+              spellCheck={false}
+              autoComplete="off"
+              className="flex-1 bg-transparent text-[13.5px] font-mono text-foreground placeholder:text-terminal-fg-muted/60 outline-none caret-accent"
+            />
+            <span className={`tw-badge ${displayKind !== "idle" ? "tw-badge-accent" : ""}`}>
+              {modeBadge(displayKind)}
+            </span>
+          </div>
+        </>
+      )}
 
-      {/* body: hint row (typing) OR top-of-stack surface */}
+      {/* body */}
       <div className="flex-1 min-h-0 overflow-hidden">
         <AnimatePresence mode="wait">
           {top && surface ? (
@@ -162,9 +219,10 @@ export function MorphWindow() {
       <div className="tw-statusbar shrink-0">
         <span className="tw-statusbar-mode">{modeBadge(displayKind)}</span>
         <span className="px-3 truncate">
-          {stack.length
-            ? `${stack.length} window${stack.length === 1 ? "" : "s"} · top: ${shortLabel(top!)}`
-            : intent.hint ?? "ready"}
+          {fullscreen ? `reader · ${top?.args || "welcome"}`
+            : stack.length
+              ? `${stack.length} window${stack.length === 1 ? "" : "s"} · top: ${shortLabel(top!)}`
+              : intent.hint ?? "ready · ⌥1..5 quick actions"}
         </span>
         <span className="flex-1" />
         {stack.length > 0 ? (

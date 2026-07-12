@@ -5,7 +5,7 @@
 
 import { detectInlineCalc } from "@/lib/commands";
 
-export type IntentKind = "idle" | "ask" | "shell" | "tool" | "host" | "files" | "editor";
+export type IntentKind = "idle" | "ask" | "shell" | "tool" | "host" | "files" | "editor" | "markdown";
 
 export interface Intent {
   kind: IntentKind;
@@ -61,6 +61,10 @@ const WINDOW_VERBS: Record<string, IntentKind> = {
   vim: "editor",
   nano: "editor",
   note: "editor",
+  md: "markdown",
+  view: "markdown",
+  preview: "markdown",
+  read: "markdown",
 };
 
 const MODE_LABEL: Record<IntentKind, string> = {
@@ -71,6 +75,7 @@ const MODE_LABEL: Record<IntentKind, string> = {
   host: "HOST",
   files: "FILES",
   editor: "EDIT",
+  markdown: "READ",
 };
 
 export function modeBadge(k: IntentKind) {
@@ -85,6 +90,7 @@ export function shortLabel(i: Intent): string {
     case "ask":   return `ask`;
     case "tool":  return i.tool ?? "tool";
     case "editor": return `edit${i.args ? ` ${truncate(i.args, 16)}` : ""}`;
+    case "markdown": return `md${i.args ? ` ${truncate(i.args, 16)}` : ""}`;
     default:      return "";
   }
 }
@@ -171,6 +177,9 @@ export function parse(raw: string): Intent {
     }
     if (winKind === "editor") {
       return { kind: "editor", raw, args, hint: `↵ edit ${args || "untitled.txt"}` };
+    }
+    if (winKind === "markdown") {
+      return { kind: "markdown", raw, args, hint: `↵ view ${args || "welcome"}` };
     }
   }
 
