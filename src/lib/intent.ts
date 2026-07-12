@@ -178,6 +178,9 @@ export function parse(raw: string): Intent {
     if (winKind === "editor") {
       return { kind: "editor", raw, args, hint: `↵ edit ${args || "untitled.txt"}` };
     }
+    if (winKind === "markdown") {
+      return { kind: "markdown", raw, args, hint: `↵ view ${args || "welcome"}` };
+    }
   }
 
   const toolId = TOOL_VERBS[vLower];
